@@ -15,7 +15,7 @@
 // GeoLibre does not control — so it is off unless the deployment names the
 // origins it trusts, and every message is checked against that list.
 
-import type { Feature, Geometry } from "geojson";
+import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from "geojson";
 import {
   LAYER_TYPES,
   getBuildEnvironment,
@@ -151,6 +151,8 @@ export interface EmbedHighlightTarget {
   fit: boolean;
 }
 
+type WorkspaceFeatureCollection = FeatureCollection<Geometry, GeoJsonProperties>;
+
 /** A validated host → app command. */
 export type EmbedCommand =
   | { type: "loadProject"; url: string }
@@ -158,6 +160,19 @@ export type EmbedCommand =
   | { type: "highlightFeature"; target: EmbedHighlightTarget }
   | { type: "openTool"; id: string; params: Record<string, string> }
   | { type: "setLayerVisibility"; layerId: string; visible: boolean }
+  | {
+      type: "createWorkspaceLayer";
+      conversationId: string;
+      name: string;
+      geojson: WorkspaceFeatureCollection;
+    }
+  | {
+      type: "replaceWorkspaceLayerData";
+      layerId: string;
+      conversationId: string;
+      geojson: WorkspaceFeatureCollection;
+    }
+  | { type: "removeWorkspaceLayer"; layerId: string; conversationId: string }
   | { type: "listLayers" }
   | { type: "setFilter"; layerId: string; expression: unknown[] | null }
   | { type: "getRenderer" }
@@ -608,6 +623,85 @@ export function parseEmbedRequest(
       }
       return {
         command: { type: "setLayerVisibility", layerId, visible: payload.visible },
+        requestId,
+      };
+    }
+    case "createWorkspaceLayer": {
+      const conversationId =
+        typeof payload.conversationId === "string" ? payload.conversationId : "";
+      const name = typeof payload.name === "string" ? payload.name.trim() : "";
+      const geojson = payload.geojson;
+      if (
+        !conversationId ||
+        !name ||
+        !geojson ||
+        typeof geojson !== "object" ||
+        (geojson as Record<string, unknown>).type !== "FeatureCollection" ||
+        !Array.isArray((geojson as Record<string, unknown>).features) ||
+        ((geojson as Record<string, unknown>).features as unknown[]).length > 500
+      ) {
+        return fail("createWorkspaceLayer: expected conversationId, name, and a bounded FeatureCollection");
+      }
+      try {
+        if (JSON.stringify(geojson).length > 1_000_000) {
+          return fail("createWorkspaceLayer: FeatureCollection exceeds 1 MB");
+        }
+      } catch {
+        return fail("createWorkspaceLayer: FeatureCollection is not serializable");
+      }
+      return {
+        command: {
+          type: "createWorkspaceLayer",
+          conversationId,
+          name,
+          geojson: geojson as unknown as WorkspaceFeatureCollection,
+        },
+        requestId,
+      };
+    }
+    case "replaceWorkspaceLayerData": {
+      const layerId = typeof payload.layerId === "string" ? payload.layerId : "";
+      const conversationId =
+        typeof payload.conversationId === "string" ? payload.conversationId : "";
+      const geojson = payload.geojson;
+      if (
+        !layerId ||
+        !conversationId ||
+        !isRecord(geojson) ||
+        geojson.type !== "FeatureCollection" ||
+        !Array.isArray(geojson.features) ||
+        geojson.features.length > 500
+      ) {
+        return fail(
+          "replaceWorkspaceLayerData: expected layerId, conversationId, and a bounded FeatureCollection",
+        );
+      }
+      try {
+        if (JSON.stringify(geojson).length > 1_000_000) {
+          return fail("replaceWorkspaceLayerData: FeatureCollection exceeds 1 MB");
+        }
+      } catch {
+        return fail("replaceWorkspaceLayerData: FeatureCollection is not serializable");
+      }
+      return {
+        command: {
+          type: "replaceWorkspaceLayerData",
+          layerId,
+          conversationId,
+          geojson: geojson as unknown as WorkspaceFeatureCollection,
+        },
+        requestId,
+      };
+    }
+    case "removeWorkspaceLayer": {
+      const layerId = typeof payload.layerId === "string" ? payload.layerId : "";
+      const conversationId =
+        typeof payload.conversationId === "string" ? payload.conversationId : "";
+      if (!layerId || !conversationId) {
+        return fail("removeWorkspaceLayer: expected layerId and conversationId");
+      }
+      return {
+        command: { type: "removeWorkspaceLayer", layerId, conversationId },
         requestId,
       };
     }

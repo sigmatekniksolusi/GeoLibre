@@ -1,4 +1,4 @@
-import { unionLonLatExtents, useAppStore } from "@geolibre/core";
+import { unionLonLatExtents, useAppStore, type GeoLibreLayer } from "@geolibre/core";
 import { type RefObject, useEffect, useRef } from "react";
 import { getLayerBounds, type MapEngine } from "@geolibre/map";
 import { imageBlobToDataUrl } from "@geolibre/map";
@@ -266,6 +266,50 @@ export function useEmbedApi(
           requireLayer(command.layerId);
           useAppStore.getState().setLayerVisibility(command.layerId, command.visible);
           return;
+        case "createWorkspaceLayer": {
+          if (!useAppStore.getState().deploymentCapabilities.has("project:edit"))
+            throw new Error("Missing project:edit capability");
+          const layerId = useAppStore.getState().addGeoJsonLayer(
+            command.name,
+            command.geojson,
+            undefined,
+            undefined,
+            { metadata: { geosWorkspaceConversationId: command.conversationId } },
+          );
+          return layerId;
+        }
+        case "replaceWorkspaceLayerData": {
+          if (!useAppStore.getState().deploymentCapabilities.has("project:edit"))
+            throw new Error("Missing project:edit capability");
+          const layer = requireLayer(command.layerId);
+          if (
+            layer.type !== "geojson" ||
+            layer.metadata?.geosWorkspaceConversationId !== command.conversationId
+          ) {
+            throw new Error("The layer is not owned by this Workspace conversation");
+          }
+          useAppStore.getState().updateLayer(command.layerId, {
+            geojson: command.geojson,
+            source: {
+              type: "geojson",
+              data: command.geojson,
+            },
+          });
+          return;
+        }
+        case "removeWorkspaceLayer": {
+          if (!useAppStore.getState().deploymentCapabilities.has("project:edit"))
+            throw new Error("Missing project:edit capability");
+          const layer = requireLayer(command.layerId);
+          if (
+            layer.type !== "geojson" ||
+            layer.metadata?.geosWorkspaceConversationId !== command.conversationId
+          ) {
+            throw new Error("The layer is not owned by this Workspace conversation");
+          }
+          useAppStore.getState().removeLayer(command.layerId);
+          return;
+        }
         case "listLayers":
           return embedLayerSummaries(useAppStore.getState().layers);
         case "setFilter":

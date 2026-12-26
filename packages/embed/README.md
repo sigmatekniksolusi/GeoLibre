@@ -73,6 +73,12 @@ the target of every outbound message and the filter on inbound ones.
 | `on(event, listener)`                  | an unsubscribe function |
 | `disconnect()`                         | not a promise           |
 
+Workspace hosts can use createWorkspaceLayer, replaceWorkspaceLayerData, and
+removeWorkspaceLayer for a conversation-owned FeatureCollection. These methods
+accept at most 500 features and 1 MB, require project:edit, and bind replace or
+remove to the conversation ID stored in the layer metadata. They are intended
+for an authenticated Workspace host, not general project layers.
+
 Commands reject rather than resolving falsely: a rejected request rejects with
 the app's own error message, and one that goes unanswered rejects with a
 timeout. Call `disconnect()` when the iframe goes away, so a pending promise

@@ -141,6 +141,23 @@ export interface GeoLibreEmbedClient {
     options?: RequestOptions,
   ): Promise<void>;
   setLayerVisibility(layerId: string, visible: boolean, options?: RequestOptions): Promise<void>;
+  createWorkspaceLayer(
+    conversationId: string,
+    name: string,
+    geojson: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<string>;
+  replaceWorkspaceLayerData(
+    layerId: string,
+    conversationId: string,
+    geojson: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<void>;
+  removeWorkspaceLayer(
+    layerId: string,
+    conversationId: string,
+    options?: RequestOptions,
+  ): Promise<void>;
   listLayers(options?: RequestOptions): Promise<LayerSummary[]>;
   setFilter(layerId: string, expression: unknown[] | null, options?: RequestOptions): Promise<void>;
   setRenderer(renderer: MapRenderer, options?: RequestOptions): Promise<void>;
@@ -481,6 +498,12 @@ export function connect(
     openTool: (id, params = {}, reqOptions) => send("openTool", { id, params }, reqOptions),
     setLayerVisibility: (layerId, visible, reqOptions) =>
       send("setLayerVisibility", { layerId, visible }, reqOptions),
+    createWorkspaceLayer: (conversationId, name, geojson, reqOptions) =>
+      send<string>("createWorkspaceLayer", { conversationId, name, geojson }, reqOptions),
+    replaceWorkspaceLayerData: (layerId, conversationId, geojson, reqOptions) =>
+      send("replaceWorkspaceLayerData", { layerId, conversationId, geojson }, reqOptions),
+    removeWorkspaceLayer: (layerId, conversationId, reqOptions) =>
+      send("removeWorkspaceLayer", { layerId, conversationId }, reqOptions),
     listLayers: (reqOptions) => send<LayerSummary[]>("listLayers", {}, reqOptions),
     setFilter: (layerId, expression, reqOptions) =>
       send("setFilter", { layerId, expression }, reqOptions),
