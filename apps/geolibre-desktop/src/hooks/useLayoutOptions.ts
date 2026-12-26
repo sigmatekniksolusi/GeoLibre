@@ -107,8 +107,14 @@ export function layoutOptionsFromLocation(
   const compact = mapOnly || viewer || COMPACT_LAYOUT_VALUES.has(layout);
   const panelsHidden = arePanelsHidden(params);
   const panelsCollapsed = !panelsHidden && panels === "collapsed";
+  // The GeoLibre embed can request labeled menus explicitly so a saved
+  // icon-only desktop preference does not hide the host's required toolbar.
   const toolbarLabels =
-    !compact && !ICON_TOOLBAR_VALUES.has(toolbar) ? layoutSettings.toolbarLabels : false;
+    toolbar === "labels"
+      ? true
+      : !compact && !ICON_TOOLBAR_VALUES.has(toolbar)
+        ? layoutSettings.toolbarLabels
+        : false;
   const showProjectInfo = compact ? false : layoutSettings.showProjectInfo;
   // `?layerPanel=` / `?stylePanel=` override the persisted settings toggle for
   // this page, in either direction; `maponly`/`panels=hidden` and the viewer's
