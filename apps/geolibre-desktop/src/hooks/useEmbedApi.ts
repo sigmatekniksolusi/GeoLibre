@@ -312,6 +312,24 @@ export function useEmbedApi(
         }
         case "listLayers":
           return embedLayerSummaries(useAppStore.getState().layers);
+        case "listAssistantTools": {
+          const { listEmbeddedAssistantTools } = await import("../lib/assistant/embed-tool-bridge");
+          return listEmbeddedAssistantTools({
+            getMapController: controller,
+            getAppApi: () => mapAppAPI,
+          });
+        }
+        case "runAssistantTool": {
+          const { runEmbeddedAssistantTool } = await import("../lib/assistant/embed-tool-bridge");
+          return runEmbeddedAssistantTool(
+            {
+              getMapController: controller,
+              getAppApi: () => mapAppAPI,
+            },
+            command.name,
+            command.input,
+          );
+        }
         case "setFilter":
           requireLayer(command.layerId);
           useAppStore.getState().updateLayer(command.layerId, {

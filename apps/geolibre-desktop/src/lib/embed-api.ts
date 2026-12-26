@@ -24,7 +24,12 @@ import {
 } from "@geolibre/core";
 import type { GeoLibreLayer } from "@geolibre/core";
 import { getDeploymentPolicy } from "./deployment-env";
-import { EMBED_API_SOURCE, EMBED_API_VERSION, type AddLayerSpec } from "@geolibre/embed";
+import {
+  EMBED_API_SOURCE,
+  EMBED_API_VERSION,
+  type AddLayerSpec,
+  type AssistantToolSummary,
+} from "@geolibre/embed";
 import { isFileHandlerDataType } from "@geolibre/plugins/file-handler-registry";
 
 export { EMBED_API_SOURCE, EMBED_API_VERSION };
@@ -174,6 +179,8 @@ export type EmbedCommand =
     }
   | { type: "removeWorkspaceLayer"; layerId: string; conversationId: string }
   | { type: "listLayers" }
+  | { type: "listAssistantTools" }
+  | { type: "runAssistantTool"; name: string; input: Record<string, unknown> }
   | { type: "setFilter"; layerId: string; expression: unknown[] | null }
   | { type: "getRenderer" }
   | { type: "setRenderer"; renderer: "maplibre" | "cesium" | "mapbox" | "arcgis" }
@@ -707,6 +714,23 @@ export function parseEmbedRequest(
     }
     case "listLayers":
       return { command: { type: "listLayers" }, requestId };
+    case "listAssistantTools":
+      return { command: { type: "listAssistantTools" }, requestId };
+    case "runAssistantTool": {
+      const name = typeof payload.name === "string" ? payload.name : "";
+      const input = payload.input === undefined ? {} : payload.input;
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name) || !isRecord(input)) {
+        return fail("runAssistantTool: expected a native assistant tool name and object input");
+      }
+      try {
+        if (JSON.stringify(input).length > 64_000) {
+          return fail("runAssistantTool: tool input exceeds 64 KB");
+        }
+      } catch {
+        return fail("runAssistantTool: tool input is not serializable");
+      }
+      return { command: { type: "runAssistantTool", name, input }, requestId };
+    }
     case "setFilter": {
       const layerId = typeof payload.layerId === "string" ? payload.layerId : "";
       const expression = payload.expression;

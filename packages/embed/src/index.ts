@@ -38,6 +38,13 @@ export interface LayerSummary {
   opacity: number;
 }
 
+/** Read-only projection of a native GeoLibre assistant tool for an embed host. */
+export interface AssistantToolSummary {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
 export interface AddLayerSpec {
   id: string;
   name: string;
@@ -159,6 +166,14 @@ export interface GeoLibreEmbedClient {
     options?: RequestOptions,
   ): Promise<void>;
   listLayers(options?: RequestOptions): Promise<LayerSummary[]>;
+  /** List the map-specific native assistant tools exposed to the embed host. */
+  listAssistantTools(options?: RequestOptions): Promise<AssistantToolSummary[]>;
+  /** Run one of GeoLibre's existing native assistant tools in the live map. */
+  runAssistantTool(
+    name: string,
+    input: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<unknown>;
   setFilter(layerId: string, expression: unknown[] | null, options?: RequestOptions): Promise<void>;
   setRenderer(renderer: MapRenderer, options?: RequestOptions): Promise<void>;
   getRenderer(options?: RequestOptions): Promise<MapRenderer>;
@@ -505,6 +520,10 @@ export function connect(
     removeWorkspaceLayer: (layerId, conversationId, reqOptions) =>
       send("removeWorkspaceLayer", { layerId, conversationId }, reqOptions),
     listLayers: (reqOptions) => send<LayerSummary[]>("listLayers", {}, reqOptions),
+    listAssistantTools: (reqOptions) =>
+      send<AssistantToolSummary[]>("listAssistantTools", {}, reqOptions),
+    runAssistantTool: (name, input, reqOptions) =>
+      send<unknown>("runAssistantTool", { name, input }, reqOptions),
     setFilter: (layerId, expression, reqOptions) =>
       send("setFilter", { layerId, expression }, reqOptions),
     setRenderer: (renderer, reqOptions) => send("setRenderer", { renderer }, reqOptions),
