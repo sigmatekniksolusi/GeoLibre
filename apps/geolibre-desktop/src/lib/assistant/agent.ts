@@ -129,7 +129,16 @@ export class AssistantSession {
    */
   private carriedHistory: MessageData[] = [];
 
-  constructor(private readonly deps: AssistantToolDeps) {}
+  constructor(
+    private readonly deps: AssistantToolDeps,
+    private readonly managedConversationId?: string,
+  ) {}
+
+  private systemPromptForSession(systemPrompt: string): string {
+    const id = this.managedConversationId;
+    if (!id || !/^chat_[a-f0-9]{32}$/i.test(id)) return systemPrompt;
+    return systemPrompt + "\n\n<geos-cloud-map-conversation-id>" + id.toLowerCase() + "</geos-cloud-map-conversation-id>";
+  }
 
   /** True when a provider API key is currently configured. */
   get available(): boolean {
@@ -315,7 +324,7 @@ export class AssistantSession {
         const { tools, systemPrompt } = this.composeAgentInputs();
         this.agent.toolRegistry.clear();
         this.agent.toolRegistry.add(tools);
-        this.agent.systemPrompt = systemPrompt;
+        this.agent.systemPrompt = this.systemPromptForSession(systemPrompt);
         this.inputsKey = inputsKey;
       }
       return this.agent;
@@ -353,7 +362,12 @@ export class AssistantSession {
     const model = await createModel(config);
     const inputsKey = this.currentInputsKey();
     const { tools, systemPrompt } = this.composeAgentInputs();
-    this.agent = new Agent({ model, tools, systemPrompt, messages: this.carriedHistory });
+    this.agent = new Agent({
+      model,
+      tools,
+      systemPrompt: this.systemPromptForSession(systemPrompt),
+      messages: this.carriedHistory,
+    });
     this.carriedHistory = [];
     this.inputsKey = inputsKey;
     return this.agent;
