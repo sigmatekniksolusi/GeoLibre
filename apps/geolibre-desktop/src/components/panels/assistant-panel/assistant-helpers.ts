@@ -39,6 +39,71 @@ export function saveStored(key: string, value: string): void {
   }
 }
 
+
+const MAX_PERSISTED_TURNS = 160;
+const MAX_PERSISTED_TURN_TEXT_CHARS = 12_000;
+
+/** Load the last Map assistant transcript, tolerating stale or edited storage. */
+export function loadStoredTurns(key: string): Turn[] {
+  const stored = loadStored(key);
+  if (!stored) return [];
+  try {
+    const value: unknown = JSON.parse(stored);
+    if (!Array.isArray(value)) return [];
+    return value.slice(-MAX_PERSISTED_TURNS).flatMap((item): Turn[] => {
+      if (!item || typeof item !== "object") return [];
+      const candidate = item as Record<string, unknown>;
+      const roles: Turn["role"][] = ["user", "assistant", "tool", "error"];
+      if (
+        typeof candidate.id !== "number" || !Number.isFinite(candidate.id) || candidate.id < 1 ||
+        typeof candidate.text !== "string" || !roles.includes(candidate.role as Turn["role"])
+      ) return [];
+      return [{
+        id: Math.floor(candidate.id),
+        role: candidate.role as Turn["role"],
+        text: candidate.text.slice(0, MAX_PERSISTED_TURN_TEXT_CHARS),
+        ...(typeof candidate.tool === "string" ? { tool: candidate.tool.slice(0, 128) } : {}),
+        ...(typeof candidate.routed === "boolean" ? { routed: candidate.routed } : {}),
+        ...(typeof candidate.failed === "boolean" ? { failed: candidate.failed } : {}),
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Keep a bounded transcript so closing the panel does not lose the Map chat. */
+export function saveStoredTurns(key: string, turns: readonly Turn[]): void {
+  const bounded = turns.slice(-MAX_PERSISTED_TURNS).map((turn) => ({
+    ...turn,
+    text: turn.text.length > MAX_PERSISTED_TURN_TEXT_CHARS
+      ? turn.text.slice(0, MAX_PERSISTED_TURN_TEXT_CHARS) + "\n[transkrip dipotong]"
+      : turn.text,
+  }));
+  saveStored(key, JSON.stringify(bounded));
+}
+
+/** Create an opaque session id accepted by the OpenClaw conversation endpoint. */
+export function createAssistantConversationId(): string {
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  }
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return "chat_" + hex;
+}
+
+/** Reuse one OpenClaw thread for this Map panel until the user clears it. */
+export function getOrCreateAssistantConversationId(storageKey: string): string {
+  const stored = loadStored(storageKey);
+  if (stored && /^chat_[a-f0-9]{32}$/i.test(stored)) return stored.toLowerCase();
+  const created = createAssistantConversationId();
+  saveStored(storageKey, created);
+  return created;
+}
+
 /** Short human-readable summary of a finished tool call. */
 export function describeTool(name: string, input: unknown): string {
   if (name === "run_sql" && input && typeof input === "object") {

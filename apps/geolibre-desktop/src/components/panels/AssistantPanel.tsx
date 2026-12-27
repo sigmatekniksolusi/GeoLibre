@@ -78,9 +78,13 @@ import { shouldIgnoreVoiceButtonClick, useVoiceCommands } from "../../hooks/useV
 // Paired with MapCanvas so it suspends pointer interaction while dragging.
 import { PANEL_RESIZE_END_EVENT, PANEL_RESIZE_START_EVENT } from "../../lib/panel-resize";
 import {
+  createAssistantConversationId,
   describeTool,
+  getOrCreateAssistantConversationId,
   loadStored,
+  loadStoredTurns,
   saveStored,
+  saveStoredTurns,
   voiceStatusKey,
   type Turn,
 } from "./assistant-panel/assistant-helpers";
@@ -137,6 +141,18 @@ interface AssistantPanelProps {
 export function AssistantPanel({ mapControllerRef }: AssistantPanelProps) {
   const { t } = useTranslation();
   const setAssistantOpen = useAppStore((s) => s.setAssistantOpen);
+  const assistantSessionScope = useMemo(() => {
+    if (typeof window === "undefined") return "standalone";
+    const requested = new URLSearchParams(window.location.search).get("assistantSessionKey")?.trim();
+    return requested
+      ? requested.replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 160)
+      : "standalone";
+  }, []);
+  const assistantSessionStorageKey = "geolibre.assistant.session.v1:" + assistantSessionScope;
+  const assistantTurnsStorageKey = "geolibre.assistant.turns.v1:" + assistantSessionScope;
+  const [managedConversationId, setManagedConversationId] = useState(() =>
+    getOrCreateAssistantConversationId(assistantSessionStorageKey),
+  );
 
   const sectionRef = useRef<HTMLElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -174,7 +190,14 @@ export function AssistantPanel({ mapControllerRef }: AssistantPanelProps) {
 
   const [height, setHeight] = useState(DEFAULT_PANEL_HEIGHT);
 
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(() => {
+    const restored = loadStoredTurns(assistantTurnsStorageKey);
+    turnIdRef.current = restored.reduce((maximum, turn) => Math.max(maximum, turn.id), 0);
+    return restored;
+  });
+  useEffect(() => {
+    saveStoredTurns(assistantTurnsStorageKey, turns);
+  }, [assistantTurnsStorageKey, turns]);
   const [activeBriefing, setActiveBriefing] = useState<AreaBriefing | null>(null);
   const [briefingRevealSeq, setBriefingRevealSeq] = useState(0);
   const [input, setInput] = useState("");
@@ -298,8 +321,8 @@ export function AssistantPanel({ mapControllerRef }: AssistantPanelProps) {
                 const id = (codeReqIdRef.current += 1);
                 commitQueue([...codeQueueRef.current, { id, tool, code, resolve }]);
               }),
-      }),
-    [mapControllerRef, commitQueue],
+      }, managedConversationId),
+    [mapControllerRef, commitQueue, managedConversationId],
   );
 
   // Tear down the session and any in-flight run on unmount. Drain the queue ref
@@ -745,7 +768,11 @@ export function AssistantPanel({ mapControllerRef }: AssistantPanelProps) {
     lastMaxScrollTopRef.current = 0;
     setActiveBriefing(null);
     setTurns([]);
+    saveStoredTurns(assistantTurnsStorageKey, []);
     session.reset();
+    const nextConversationId = createAssistantConversationId();
+    saveStored(assistantSessionStorageKey, nextConversationId);
+    setManagedConversationId(nextConversationId);
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
