@@ -1,9 +1,15 @@
 import {
   DEFAULT_LAYER_STYLE,
   EXTERNAL_READER_FN_RE,
+  buildRouteRequest,
+  getRoutingConfig,
+  geocodeForward,
   isPrivateHostname,
   lexSql,
   OPENFREEMAP_BASEMAPS,
+  requestRoute,
+  resolveGeocoderConfig,
+  routeResponseToFeatures,
   unquoteSqlSpan,
   useAppStore,
   type GeoLibreLayer,
@@ -616,6 +622,66 @@ export function createHostAssistantTools(deps: AssistantToolDeps): Tool[] {
       "List the layers currently loaded in the map, with their id, type, geometry, feature count, attribute field names, and the SQL table name (sqlTable) to use in run_sql; sqlTable is null for layers that cannot be queried. Call this before referring to a layer.",
     inputSchema: z.object({}),
     callback: () => json({ layers: summarizeLayers(store().layers) }),
+  });
+
+  const searchPlaces = tool({
+    name: "search_places",
+    description:
+      "Find real-world place candidates with GeoLibre's currently configured geocoder. Return verified WGS84 coordinates and names; do not invent coordinates.",
+    inputSchema: z.object({
+      query: z.string().trim().min(3).max(200),
+      limit: z.number().int().min(1).max(5).optional(),
+    }),
+    callback: async (input) => {
+      const matches = await geocodeForward(input.query, {
+        config: resolveGeocoderConfig(store().preferences.geocoding),
+        limit: input.limit ?? 3,
+      });
+      return json({
+        query: input.query,
+        matches: matches.slice(0, input.limit ?? 3).map((match) => ({
+          display_name: match.displayName,
+          longitude: match.lon,
+          latitude: match.lat,
+          score: match.score,
+          bbox: match.bbox ?? null,
+        })),
+      });
+    },
+  });
+
+  const routePoints = tool({
+    name: "route_points",
+    description:
+      "Calculate a road route through verified WGS84 waypoints using GeoLibre's configured Valhalla routing endpoint. Returns GeoJSON route legs and distance/time summaries.",
+    inputSchema: z.object({
+      waypoints: z.array(z.object({
+        id: z.string().trim().min(1).max(100),
+        label: z.string().trim().min(1).max(200),
+        lon: z.number().min(-180).max(180),
+        lat: z.number().min(-90).max(90),
+      })).min(2).max(20),
+      mode: z.enum(["auto", "pedestrian", "bicycle"]).default("auto"),
+    }),
+    callback: async (input) => {
+      const points = input.waypoints.map((point) => ({
+        id: point.id,
+        lon: point.lon,
+        lat: point.lat,
+      }));
+      const response = await requestRoute(
+        getRoutingConfig().endpoint,
+        buildRouteRequest(points, input.mode),
+      );
+      const features = routeResponseToFeatures(response, points, { mode: input.mode });
+      if (!features.length) throw new Error("Valhalla tidak mengembalikan geometri rute.");
+      return json({
+        mode: input.mode,
+        features,
+        total_distance_km: features.reduce((sum, feature) => sum + feature.properties.distance_km, 0),
+        total_time_s: features.reduce((sum, feature) => sum + feature.properties.time_s, 0),
+      });
+    },
   });
 
   const runSql = tool({
@@ -1533,6 +1599,8 @@ export function createHostAssistantTools(deps: AssistantToolDeps): Tool[] {
   });
 
   return [
+    searchPlaces,
+    routePoints,
     listLayers,
     captureMapView,
     verifyLayerSanity,
