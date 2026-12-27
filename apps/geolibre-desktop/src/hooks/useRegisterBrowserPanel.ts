@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import i18n from "../i18n";
+import { openRightPanel } from "@geolibre/plugins/right-panel-registry";
 import { registerPersistedRightPanel } from "../lib/persisted-right-panel";
 
 /** Stable id of the Browser (Data Source Manager) right panel. */
@@ -32,8 +33,8 @@ export const BROWSER_PANEL_ID = "browser";
  */
 export function useRegisterBrowserPanel(): void {
   useEffect(
-    () =>
-      registerPersistedRightPanel(
+    () => {
+      const dispose = registerPersistedRightPanel(
         {
           id: BROWSER_PANEL_ID,
           // i18n.t (not the useTranslation hook) so registration carries no
@@ -43,7 +44,17 @@ export function useRegisterBrowserPanel(): void {
           render: () => {},
         },
         "browserPanelVisible",
-      ),
+      );
+      const params = new URLSearchParams(window.location.search);
+      const requestedEmbedVisibility =
+        params.get("embed") === "1" ? params.get("browserPanel")?.trim().toLowerCase() : null;
+      if (["1", "true", "show", "visible", "open"].includes(requestedEmbedVisibility ?? "")) {
+        // Embedded workspaces request the familiar left data browser explicitly,
+        // independent of per-origin persisted settings in the host browser.
+        openRightPanel(BROWSER_PANEL_ID);
+      }
+      return dispose;
+    },
     [],
   );
 }
